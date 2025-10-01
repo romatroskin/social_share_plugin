@@ -38,7 +38,6 @@ import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler;
 import io.flutter.plugin.common.MethodChannel.Result;
 import io.flutter.plugin.common.PluginRegistry;
-import io.flutter.plugin.common.PluginRegistry.Registrar;
 
 import static android.app.Activity.RESULT_CANCELED;
 import static android.app.Activity.RESULT_OK;
@@ -71,6 +70,10 @@ public class SocialSharePlugin
 
     @Override
     public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
+        if (channel != null) {
+            channel.setMethodCallHandler(null);
+            channel = null;
+        }
     }
 
     @Override
@@ -81,27 +84,19 @@ public class SocialSharePlugin
 
     @Override
     public void onDetachedFromActivityForConfigChanges() {
+        this.activity = null;
     }
 
     @Override
     public void onReattachedToActivityForConfigChanges(@NonNull ActivityPluginBinding binding) {
+        this.activity = binding.getActivity();
         binding.removeActivityResultListener(this);
         binding.addActivityResultListener(this);
     }
 
     @Override
     public void onDetachedFromActivity() {
-    }
-
-    /**
-     * Plugin registration.
-     */
-    public static void registerWith(Registrar registrar) {
-        final MethodChannel channel = new MethodChannel(registrar.messenger(), "social_share_plugin");
-        final SocialSharePlugin plugin = new SocialSharePlugin();
-        plugin.channel = channel;
-        plugin.activity = registrar.activity();
-        channel.setMethodCallHandler(plugin);
+        this.activity = null;
     }
 
     @Override
