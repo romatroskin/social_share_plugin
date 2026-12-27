@@ -1,3 +1,19 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-  package="com.cygnati.social_share_plugin">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="com.facebook.katana" />
+        <package android:name="com.instagram.android" />
+        <package android:name="com.twitter.android" />
+    </queries>
+
+    <application>
+        <provider
+            android:name=".SocialShareFileProvider"
+            android:authorities="${applicationId}.social_share_plugin.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/social_share_plugin_paths" />
+        </provider>
+    </application>
 </manifest>
