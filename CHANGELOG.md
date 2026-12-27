@@ -1,5 +1,22 @@
 # Versions
 
+## 0.5.0
+
+* **Breaking change:** share functions return a `ShareResult` instead of a dynamic value. See the README for how to upgrade.
+* **Breaking change:** Instagram and X no longer call `onSuccess` or `onCancel`, because they do not report the outcome.
+* **Breaking change:** requires Flutter 3.44, iOS 15 and Android API 24.
+* Added Swift Package Manager support. CocoaPods still works.
+* Fixed calls on iOS that never finished.
+* Fixed `onSuccess` and `onError` not being called.
+* Fixed Facebook link shares without a `quote` doing nothing on iOS.
+* Fixed double-encoded text on iOS and unencoded links on Android when sharing to X.
+* Android no longer needs a file provider or package queries in the app.
+* Deprecated `caption`, which Facebook ignores.
+
+## 0.4.2+2
+
+* Minor organization fixes
+
 ## 0.4.2+1
 
 * **Breaking change:** Removed SocialSharePlugin class, just use methods provided in example now.  

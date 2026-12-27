@@ -1,0 +1,83 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  dart:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - social_share_plugin
+          - social_share_plugin_android
+          - social_share_plugin_ios
+          - social_share_plugin_platform_interface
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed .
+      - run: flutter analyze
+        working-directory: packages/${{ matrix.package }}
+      - run: flutter test
+        working-directory: packages/${{ matrix.package }}
+
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/social_share_plugin/example
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter build apk --debug
+      - run: ./gradlew :social_share_plugin_android:testDebugUnitTest
+        working-directory: packages/social_share_plugin/example/android
+
+  ios:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dependencies: swift-package-manager
+            flag: --enable-swift-package-manager
+          - dependencies: cocoapods
+            flag: --no-enable-swift-package-manager
+    defaults:
+      run:
+        working-directory: packages/social_share_plugin/example
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter config ${{ matrix.flag }}
+      - run: flutter build ios --simulator --debug
+      - name: Native tests
+        if: matrix.dependencies == 'swift-package-manager'
+        working-directory: packages/social_share_plugin/example/ios
+        run: |
+          device=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone[^(]*\([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}')
+          xcodebuild test -workspace Runner.xcworkspace -scheme Runner \
+            -destination "id=$device" CODE_SIGNING_ALLOWED=NO
