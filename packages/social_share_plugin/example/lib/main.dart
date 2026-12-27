@@ -1,3 +1,5 @@
+// The replacement package is not available on the oldest supported Flutter.
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:social_share_plugin/social_share_plugin.dart';
@@ -8,9 +10,7 @@ class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return const MaterialApp(home: HomePage());
-  }
+  Widget build(BuildContext context) => const MaterialApp(home: HomePage());
 }
 
 class HomePage extends StatefulWidget {
@@ -21,7 +21,24 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  String? _platformName;
+  String _status = 'Choose what to share';
+
+  Future<void> _showPlatformName() async {
+    final name = await getPlatformName();
+    if (mounted) setState(() => _status = 'Platform Name: $name');
+  }
+
+  Future<void> _share(Future<ShareResult> Function() share) async {
+    final result = await share();
+    if (mounted) setState(() => _status = '$result');
+  }
+
+  Future<void> _shareImage(
+    Future<ShareResult> Function(String path) share,
+  ) async {
+    final image = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (image != null) await _share(() => share(image.path));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,105 +47,36 @@ class _HomePageState extends State<HomePage> {
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 8,
           children: [
-            if (_platformName == null)
-              const SizedBox.shrink()
-            else
-              Text(
-                'Platform Name: $_platformName',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-            const SizedBox(height: 16),
+            Text(_status, textAlign: TextAlign.center),
             ElevatedButton(
-              onPressed: () async {
-                try {
-                  final result = await getPlatformName();
-                  setState(() => _platformName = result);
-                } catch (error) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      backgroundColor: Theme.of(context).primaryColor,
-                      content: Text('$error'),
-                    ),
-                  );
-                }
-              },
+              onPressed: _showPlatformName,
               child: const Text('Get Platform Name'),
             ),
             ElevatedButton(
-              onPressed: () async {
-                try {
-                  await shareToFeedFacebookLink(
-                    url: 'https://www.flutter.dev',
-                    quote: 'test',
-                  );
-                } catch (error) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      backgroundColor: Theme.of(context).primaryColor,
-                      content: Text('$error'),
-                    ),
-                  );
-                }
-              },
-              child: const Text('Share Link To Facebook Feed'),
+              onPressed: () => _share(
+                () => shareToFeedFacebookLink(url: 'https://flutter.dev'),
+              ),
+              child: const Text('Share Link to Facebook'),
             ),
             ElevatedButton(
-              onPressed: () async {
-                try {
-                  final pickedFile = await ImagePicker()
-                      .pickImage(source: ImageSource.gallery);
-
-                  await shareToFeedFacebook(
-                    path: pickedFile!.path,
-                  );
-                } catch (error) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      backgroundColor: Theme.of(context).primaryColor,
-                      content: Text('$error'),
-                    ),
-                  );
-                }
-              },
-              child: const Text('Share Image to Facebook Feed'),
+              onPressed: () =>
+                  _shareImage((path) => shareToFeedFacebook(path: path)),
+              child: const Text('Share Image to Facebook'),
             ),
             ElevatedButton(
-              onPressed: () async {
-                try {
-                  await shareToTwitterLink(
-                    url: 'https://www.flutter.dev',
-                    text: r'test #, & and $',
-                  );
-                } catch (error) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      backgroundColor: Theme.of(context).primaryColor,
-                      content: Text('$error'),
-                    ),
-                  );
-                }
-              },
-              child: const Text('Share Link to Twitter'),
+              onPressed: () => _share(
+                () => shareToTwitterLink(
+                  url: 'https://flutter.dev',
+                  text: r'test #, & and $',
+                ),
+              ),
+              child: const Text('Share Link to X'),
             ),
             ElevatedButton(
-              onPressed: () async {
-                try {
-                  final pickedFile = await ImagePicker()
-                      .pickImage(source: ImageSource.gallery);
-
-                  await shareToFeedInstagram(
-                    path: pickedFile!.path,
-                  );
-                } catch (error) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      backgroundColor: Theme.of(context).primaryColor,
-                      content: Text('$error'),
-                    ),
-                  );
-                }
-              },
+              onPressed: () =>
+                  _shareImage((path) => shareToFeedInstagram(path: path)),
               child: const Text('Share Image to Instagram'),
             ),
           ],
