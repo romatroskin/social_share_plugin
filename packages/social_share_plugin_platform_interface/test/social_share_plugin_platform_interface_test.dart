@@ -1,84 +1,76 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:social_share_plugin_platform_interface/social_share_plugin_platform_interface.dart';
 
-class SocialSharePluginMock extends SocialSharePluginPlatform {
-  static const mockPlatformName = 'Mock';
-
+class _Implementation extends SocialSharePluginPlatform {
   @override
-  Future<String?> getPlatformName() async => mockPlatformName;
+  Future<String?> getPlatformName() async => 'Mock';
+}
 
+class _Invalid implements SocialSharePluginPlatform {
   @override
-  Future<void> shareToFeedFacebook({
-    required String path,
-    String? caption,
-    OnSuccessHandler? onSuccess,
-    OnCancelHandler? onCancel,
-    OnErrorHandler? onError,
-  }) async {
-    if (onSuccess != null) {
-      await onSuccess('success');
-    }
-    return;
-  }
-
-  @override
-  Future<dynamic> shareToFeedFacebookLink({
-    required String url,
-    String? quote,
-    OnSuccessHandler? onSuccess,
-    OnCancelHandler? onCancel,
-    OnErrorHandler? onError,
-  }) async {
-    if (onSuccess != null) {
-      await onSuccess('success');
-    }
-    return;
-  }
-
-  @override
-  Future<void> shareToFeedInstagram({
-    required String path,
-    String type = 'image/*',
-    OnSuccessHandler? onSuccess,
-    OnCancelHandler? onCancel,
-  }) async {
-    if (onSuccess != null) {
-      await onSuccess('success');
-    }
-    return;
-  }
-
-  @override
-  Future<dynamic> shareToTwitterLink({
-    required String url,
-    String? text,
-    OnSuccessHandler? onSuccess,
-    OnCancelHandler? onCancel,
-  }) async {
-    if (onSuccess != null) {
-      await onSuccess('success');
-    }
-    return;
-  }
+  dynamic noSuchMethod(Invocation invocation) => null;
 }
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-  group('SocialSharePluginPlatformInterface', () {
-    late SocialSharePluginPlatform socialSharePluginPlatform;
-
-    setUp(() {
-      socialSharePluginPlatform = SocialSharePluginMock();
-      SocialSharePluginPlatform.instance = socialSharePluginPlatform;
+  group('SocialSharePluginPlatform', () {
+    test('default instance throws UnimplementedError', () {
+      final platform = SocialSharePluginPlatform.instance;
+      expect(platform.getPlatformName, throwsUnimplementedError);
+      expect(
+        () => platform.shareToFeedInstagram(path: 'a'),
+        throwsUnimplementedError,
+      );
+      expect(
+        () => platform.shareToFeedFacebook(path: 'a'),
+        throwsUnimplementedError,
+      );
+      expect(
+        () => platform.shareToFeedFacebookLink(url: 'a'),
+        throwsUnimplementedError,
+      );
+      expect(
+        () => platform.shareToTwitterLink(url: 'a'),
+        throwsUnimplementedError,
+      );
     });
 
-    group('getPlatformName', () {
-      test('returns correct name', () async {
-        expect(
-          await SocialSharePluginPlatform.instance.getPlatformName(),
-          equals(SocialSharePluginMock.mockPlatformName),
-        );
-      });
+    test('accepts implementations that extend it', () async {
+      SocialSharePluginPlatform.instance = _Implementation();
+      expect(
+        await SocialSharePluginPlatform.instance.getPlatformName(),
+        'Mock',
+      );
+    });
+
+    test('rejects implementations that only implement it', () {
+      expect(
+        () => SocialSharePluginPlatform.instance = _Invalid(),
+        throwsA(isA<AssertionError>()),
+      );
+    });
+  });
+
+  group('ShareResult', () {
+    test('compares by value', () {
+      const result = ShareResult(ShareStatus.failed, message: 'no');
+      expect(result, const ShareResult(ShareStatus.failed, message: 'no'));
+      expect(
+        result.hashCode,
+        const ShareResult(ShareStatus.failed, message: 'no').hashCode,
+      );
+      expect(result, isNot(const ShareResult(ShareStatus.failed)));
+      expect(result, isNot(const ShareResult(ShareStatus.opened)));
+    });
+
+    test('has a readable description', () {
+      expect(
+        const ShareResult(ShareStatus.opened).toString(),
+        'ShareResult(opened)',
+      );
+      expect(
+        const ShareResult(ShareStatus.failed, message: 'no').toString(),
+        'ShareResult(failed, no)',
+      );
     });
   });
 }
