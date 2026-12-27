@@ -19,6 +19,7 @@ flutter:
 dependencies:
   flutter:
     sdk: flutter
+  meta: ^1.16.0
   social_share_plugin_platform_interface: ^0.2.0
 
 dev_dependencies:
