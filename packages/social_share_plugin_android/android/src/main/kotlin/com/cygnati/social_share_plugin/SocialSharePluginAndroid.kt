@@ -2,229 +2,166 @@ package com.cygnati.social_share_plugin
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.util.Log
-import androidx.core.content.FileProvider
-import com.facebook.CallbackManager
-import com.facebook.FacebookCallback
-import com.facebook.FacebookException
-import com.facebook.share.Sharer
-import com.facebook.share.model.ShareLinkContent
-import com.facebook.share.model.SharePhoto
-import com.facebook.share.model.SharePhotoContent
-import com.facebook.share.widget.ShareDialog
+import android.os.Handler
+import android.os.Looper
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.FlutterPlugin.FlutterPluginBinding
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
-import io.flutter.plugin.common.MethodCall
-import io.flutter.plugin.common.MethodChannel
-import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.PluginRegistry.ActivityResultListener
-import java.io.File
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
-/**
- * SocialSharePluginAndroid
- */
-class SocialSharePluginAndroid : FlutterPlugin, ActivityAware, MethodCallHandler,
-  ActivityResultListener {
-  private var activity: Activity? = null
-  private var channel: MethodChannel? = null
-  private val callbackManager: CallbackManager = CallbackManager.Factory.create()
+internal const val FACEBOOK_PACKAGE = "com.facebook.katana"
+private const val INSTAGRAM_PACKAGE = "com.instagram.android"
+private const val TWITTER_PACKAGE = "com.twitter.android"
+
+private typealias ShareCallback = (Result<ShareResultMessage>) -> Unit
+
+internal fun failed(message: String) = ShareResultMessage(ShareStatusMessage.FAILED, message)
+
+/** The Android side of social_share_plugin. */
+class SocialSharePluginAndroid :
+  FlutterPlugin, ActivityAware, ActivityResultListener, SocialShareApi {
+  private val facebook by lazy { FacebookSharer() }
+  private val mainThread = Handler(Looper.getMainLooper())
+  private var files: ExecutorService? = null
+  private var activityBinding: ActivityPluginBinding? = null
+
   override fun onAttachedToEngine(binding: FlutterPluginBinding) {
-    channel = MethodChannel(binding.binaryMessenger, "social_share_plugin_android")
-    channel!!.setMethodCallHandler(this)
+    files = Executors.newSingleThreadExecutor()
+    SocialShareApi.setUp(binding.binaryMessenger, this)
   }
 
   override fun onDetachedFromEngine(binding: FlutterPluginBinding) {
+    SocialShareApi.setUp(binding.binaryMessenger, null)
+    files?.shutdown()
+    files = null
   }
+
   override fun onAttachedToActivity(binding: ActivityPluginBinding) {
+    activityBinding = binding
     binding.addActivityResultListener(this)
-    activity = binding.activity
   }
 
-  override fun onDetachedFromActivityForConfigChanges() {
-//    binding.removeActivityResultListener(this)
-  }
+  override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) =
+    onAttachedToActivity(binding)
 
-  override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
-    binding.addActivityResultListener(this)
-    activity = binding.activity
-  }
+  // The share survives a configuration change, so it is not abandoned here.
+  override fun onDetachedFromActivityForConfigChanges() = detachFromActivity()
 
   override fun onDetachedFromActivity() {
-//    binding.removeActivityResultListener(this)
+    detachFromActivity()
+    facebook.abandon("The activity was closed.")
   }
 
-  override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
-    if (requestCode == TWITTER_REQUEST_CODE) {
-      if (resultCode == Activity.RESULT_OK) {
-        Log.d("SocialSharePlugin", "Twitter share done.")
-        channel!!.invokeMethod("onSuccess", null)
-      } else if (resultCode == Activity.RESULT_CANCELED) {
-        Log.d("SocialSharePlugin", "Twitter cancelled.")
-        channel!!.invokeMethod("onCancel", null)
-      }
-      return true
-    }
-    if (requestCode == INSTAGRAM_REQUEST_CODE) {
-      if (resultCode == Activity.RESULT_OK) {
-        Log.d("SocialSharePlugin", "Instagram share done.")
-        channel!!.invokeMethod("onSuccess", null)
-      } else {
-        Log.d("SocialSharePlugin", "Instagram share failed.")
-        channel!!.invokeMethod("onCancel", null)
-      }
-      return true
-    }
-    return callbackManager.onActivityResult(requestCode, resultCode, data)
+  private fun detachFromActivity() {
+    activityBinding?.removeActivityResultListener(this)
+    activityBinding = null
   }
 
-  override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-    val pm = activity!!.packageManager
-    when (call.method) {
-      "getPlatformName" -> result.success("Android")
-      "shareToFeedInstagram" -> try {
-        //// Recently i've noticed that instagram not discovered for any reason,
-        //// looks like it works without checking anyway.
-        pm.getPackageInfo(INSTAGRAM_PACKAGE_NAME, PackageManager.GET_ACTIVITIES)
-        instagramShare(call.argument("type"), call.argument("path"))
-        result.success(true)
-      } catch (e: PackageManager.NameNotFoundException) {
-        openPlayStore(INSTAGRAM_PACKAGE_NAME)
-        result.success(false)
-      }
-      "shareToFeedFacebook" -> try {
-        pm.getPackageInfo(FACEBOOK_PACKAGE_NAME, PackageManager.GET_ACTIVITIES)
-        facebookShare(call.argument("caption"), call.argument("path"))
-        result.success(true)
-      } catch (e: PackageManager.NameNotFoundException) {
-        openPlayStore(FACEBOOK_PACKAGE_NAME)
-        result.success(false)
-      }
-      "shareToFeedFacebookLink" -> try {
-        pm.getPackageInfo(FACEBOOK_PACKAGE_NAME, PackageManager.GET_ACTIVITIES)
-        facebookShareLink(call.argument("quote"), call.argument("url"))
-        result.success(true)
-      } catch (e: PackageManager.NameNotFoundException) {
-        openPlayStore(FACEBOOK_PACKAGE_NAME)
-        result.success(false)
-      }
-      "shareToTwitterLink" -> try {
-        pm.getPackageInfo(TWITTER_PACKAGE_NAME, PackageManager.GET_ACTIVITIES)
-        twitterShareLink(call.argument("text"), call.argument("url"))
-        result.success(true)
-      } catch (e: PackageManager.NameNotFoundException) {
-        openPlayStore(TWITTER_PACKAGE_NAME)
-        result.success(false)
-      }
-      else -> result.notImplemented()
-    }
-  }
+  override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean =
+    facebook.onActivityResult(requestCode, resultCode, data)
 
-  private fun openPlayStore(packageName: String) {
+  override fun getPlatformName(): String = "Android"
+
+  override fun shareInstagram(path: String, type: String, callback: ShareCallback) =
+    withApp(INSTAGRAM_PACKAGE, callback) {
+      withSharedFile(path, callback) { activity, uri ->
+        val share =
+          Intent(Intent.ACTION_SEND).apply {
+            this.type = type
+            setPackage(INSTAGRAM_PACKAGE)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri(null, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          }
+        callback.finish(open(activity, Intent.createChooser(share, null)))
+      }
+    }
+
+  override fun shareFacebookPhoto(path: String, callback: ShareCallback) =
+    withApp(FACEBOOK_PACKAGE, callback) {
+      withSharedFile(path, callback) { activity, uri ->
+        facebook.sharePhoto(activity, uri) { callback.finish(it) }
+      }
+    }
+
+  override fun shareFacebookLink(url: String, quote: String?, callback: ShareCallback) =
+    withApp(FACEBOOK_PACKAGE, callback) { activity ->
+      facebook.shareLink(activity, url, quote) { callback.finish(it) }
+    }
+
+  override fun shareTwitter(url: String, text: String?, callback: ShareCallback) =
+    withApp(TWITTER_PACKAGE, callback) { activity ->
+      val intent = Intent(Intent.ACTION_VIEW, Uri.parse(tweetUrl(text, url)))
+      callback.finish(open(activity, intent))
+    }
+
+  /** Runs [share] if [packageName] is installed, and opens its store page if not. */
+  private fun withApp(packageName: String, callback: ShareCallback, share: (Activity) -> Unit) {
+    val activity = activityBinding?.activity
+    if (activity == null) {
+      callback.finish(failed("There is no activity to share from."))
+      return
+    }
     try {
-      val playStoreUri = Uri.parse("market://details?id=$packageName")
-      val intent = Intent(Intent.ACTION_VIEW, playStoreUri)
-      activity!!.startActivity(intent)
+      activity.packageManager.getPackageInfo(packageName, 0)
+    } catch (_: PackageManager.NameNotFoundException) {
+      openStore(activity, packageName)
+      callback.finish(ShareResultMessage(ShareStatusMessage.NOT_INSTALLED))
+      return
+    }
+    share(activity)
+  }
+
+  /** Copies [path] off the main thread, then runs [share] on it. */
+  private fun withSharedFile(
+    path: String,
+    callback: ShareCallback,
+    share: (Activity, Uri) -> Unit,
+  ) {
+    val context = activityBinding?.activity?.applicationContext
+    val executor = files
+    if (context == null || executor == null) {
+      callback.finish(failed("There is no activity to share from."))
+      return
+    }
+    executor.execute {
+      val copy = runCatching { SharedFiles.uriFor(context, path) }
+      mainThread.post {
+        val activity = activityBinding?.activity
+        val uri = copy.getOrNull()
+        when {
+          uri == null ->
+            callback.finish(
+              failed("The file at $path cannot be shared: ${copy.exceptionOrNull()?.message}"))
+          activity == null -> callback.finish(failed("There is no activity to share from."))
+          else -> share(activity, uri)
+        }
+      }
+    }
+  }
+
+  private fun open(activity: Activity, intent: Intent): ShareResultMessage =
+    try {
+      activity.startActivity(intent)
+      ShareResultMessage(ShareStatusMessage.OPENED)
     } catch (e: ActivityNotFoundException) {
-      val playStoreUri = Uri.parse("https://play.google.com/store/apps/details?id=$packageName")
-      val intent = Intent(Intent.ACTION_VIEW, playStoreUri)
-      activity!!.startActivity(intent)
+      failed(e.message ?: "The app could not be opened.")
+    }
+
+  private fun openStore(activity: Activity, packageName: String) {
+    val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName"))
+    if (open(activity, market).status == ShareStatusMessage.FAILED) {
+      val web = Uri.parse("https://play.google.com/store/apps/details?id=$packageName")
+      open(activity, Intent(Intent.ACTION_VIEW, web))
     }
   }
 
-  private fun instagramShare(type: String?, imagePath: String?) {
-    val image = File(imagePath!!)
-    val uri = FileProvider.getUriForFile(
-      activity!!, activity!!.packageName + ".social.share.fileprovider",
-      image
-    )
-    val share = Intent(Intent.ACTION_SEND)
-    share.type = type
-    share.putExtra(Intent.EXTRA_STREAM, uri)
-    share.setPackage(INSTAGRAM_PACKAGE_NAME)
-    share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    val chooser = Intent.createChooser(share, "Share to")
-    val resInfoList = activity!!.packageManager.queryIntentActivities(
-      chooser,
-      PackageManager.MATCH_DEFAULT_ONLY
-    )
-    for (resolveInfo in resInfoList) {
-      val packageName = resolveInfo.activityInfo.packageName
-      activity!!.grantUriPermission(packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    activity!!.startActivityForResult(chooser, INSTAGRAM_REQUEST_CODE)
-  }
-
-  private fun facebookShare(caption: String?, mediaPath: String?) {
-    val media = File(mediaPath!!)
-    val uri = FileProvider.getUriForFile(
-      activity!!, activity!!.packageName + ".social.share.fileprovider",
-      media
-    )
-    val photo: SharePhoto = SharePhoto.Builder().setImageUrl(uri).setCaption(caption).build()
-    val content: SharePhotoContent = SharePhotoContent.Builder().addPhoto(photo).build()
-    val shareDialog = ShareDialog(activity!!)
-    shareDialog.registerCallback(callbackManager, object : FacebookCallback<Sharer.Result> {
-      override fun onSuccess(result: Sharer.Result) {
-        channel!!.invokeMethod("onSuccess", null)
-        Log.d("SocialSharePlugin", "Sharing successfully done.")
-      }
-
-      override fun onCancel() {
-        channel!!.invokeMethod("onCancel", null)
-        Log.d("SocialSharePlugin", "Sharing cancelled.")
-      }
-
-      override fun onError(error: FacebookException) {
-        channel!!.invokeMethod("onError", error.message)
-        Log.d("SocialSharePlugin", "Sharing error occurred.")
-      }
-    })
-    if (ShareDialog.canShow(SharePhotoContent::class.java)) {
-      shareDialog.show(content)
-    }
-  }
-
-  private fun facebookShareLink(quote: String?, url: String?) {
-    val uri = Uri.parse(url)
-    val content: ShareLinkContent = ShareLinkContent.Builder().setContentUrl(uri).setQuote(quote).build()
-    val shareDialog = ShareDialog(activity!!)
-    shareDialog.registerCallback(callbackManager, object : FacebookCallback<Sharer.Result> {
-      override fun onSuccess(result: Sharer.Result) {
-        channel!!.invokeMethod("onSuccess", null)
-        Log.d("SocialSharePlugin", "Sharing successfully done.")
-      }
-
-      override fun onCancel() {
-        channel!!.invokeMethod("onCancel", null)
-        Log.d("SocialSharePlugin", "Sharing cancelled.")
-      }
-
-      override fun onError(error: FacebookException) {
-        channel!!.invokeMethod("onError", error.message)
-        Log.d("SocialSharePlugin", "Sharing error occurred.")
-      }
-    })
-    if (ShareDialog.canShow(ShareLinkContent::class.java)) {
-      shareDialog.show(content)
-    }
-  }
-
-  private fun twitterShareLink(text: String?, url: String?) {
-    val tweetUrl = String.format("https://twitter.com/intent/tweet?text=%s&url=%s", text, url)
-    val uri = Uri.parse(tweetUrl)
-    activity!!.startActivityForResult(Intent(Intent.ACTION_VIEW, uri), TWITTER_REQUEST_CODE)
-  }
-
-  companion object {
-    private const val INSTAGRAM_PACKAGE_NAME = "com.instagram.android"
-    private const val FACEBOOK_PACKAGE_NAME = "com.facebook.katana"
-    private const val TWITTER_PACKAGE_NAME = "com.twitter.android"
-    private const val TWITTER_REQUEST_CODE = 0xc0ce
-    private const val INSTAGRAM_REQUEST_CODE = 0xc0c3
-  }
+  private fun ShareCallback.finish(result: ShareResultMessage) = this(Result.success(result))
 }
