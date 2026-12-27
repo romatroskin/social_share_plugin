@@ -1,33 +1,74 @@
+<div align="center">
+
 # social_share_plugin
 
-[![Pub](https://img.shields.io/pub/v/social_share_plugin.svg)](https://pub.dev/packages/social_share_plugin)
+**Share images and links to Facebook, Instagram and X from your Flutter app.**
 
-Share images and links to Facebook, Instagram and X (Twitter) from Flutter apps on Android and iOS.
+[![pub version](https://img.shields.io/pub/v/social_share_plugin?logo=dart&logoColor=white&color=0175C2)](https://pub.dev/packages/social_share_plugin)
+[![pub likes](https://img.shields.io/pub/likes/social_share_plugin?logo=flutter&color=02569B)](https://pub.dev/packages/social_share_plugin)
+[![pub points](https://img.shields.io/pub/points/social_share_plugin?logo=dart&logoColor=white)](https://pub.dev/packages/social_share_plugin/score)
+[![CI](https://github.com/romatroskin/social_share_plugin/actions/workflows/ci.yaml/badge.svg?branch=master)](https://github.com/romatroskin/social_share_plugin/actions/workflows/ci.yaml)
+[![license](https://img.shields.io/github/license/romatroskin/social_share_plugin)](https://github.com/romatroskin/social_share_plugin/blob/master/LICENSE)
 
-| | Image | Link |
-|---|---|---|
-| Facebook | `shareToFeedFacebook` | `shareToFeedFacebookLink` |
-| Instagram | `shareToFeedInstagram` | |
-| X (Twitter) | | `shareToTwitterLink` |
+![Android 7+](https://img.shields.io/badge/Android-7%2B-3DDC84?logo=android&logoColor=white)
+![iOS 15+](https://img.shields.io/badge/iOS-15%2B-000000?logo=apple&logoColor=white)
+![Flutter 3.44+](https://img.shields.io/badge/Flutter-3.44%2B-02569B?logo=flutter&logoColor=white)
+![Swift Package Manager](https://img.shields.io/badge/Swift_Package_Manager-supported-F05138?logo=swift&logoColor=white)
 
-Requires Flutter 3.44, iOS 15 and Android 7 (API 24) or newer. On iOS, both Swift Package Manager and CocoaPods work.
+</div>
+
+## What you can share
+
+| | 🖼️ Image | 🔗 Link | Setup |
+|---|:---:|:---:|---|
+| **Facebook** | ✅ | ✅ | [Android](#android) and [iOS](#ios) |
+| **Instagram** | ✅ | – | [iOS only](#ios) |
+| **X (Twitter)** | – | ✅ | [iOS only](#ios) |
+
+- **Clear results.** Every call tells you whether the share was completed, cancelled, opened or failed.
+- **Handles missing apps.** If the app is not installed, its store page opens.
+- **Works with your build.** Swift Package Manager or CocoaPods on iOS, built-in Kotlin on Android.
+
+## Install
+
+```sh
+flutter pub add social_share_plugin
+```
+
+Then follow the [setup](#setup) for the apps you share to.
 
 ## Usage
 
 ```dart
 import 'package:social_share_plugin/social_share_plugin.dart';
 
-final result = await shareToFeedFacebookLink(url: 'https://flutter.dev');
-if (result.status == ShareStatus.failed) {
-  print(result.message);
-}
-
-await shareToFeedFacebook(path: image.path);
-await shareToFeedInstagram(path: image.path);
+// Links
+await shareToFeedFacebookLink(url: 'https://flutter.dev');
 await shareToTwitterLink(url: 'https://flutter.dev', text: 'Hello');
+
+// Images, from a path to a local file
+await shareToFeedFacebook(path: imagePath);
+await shareToFeedInstagram(path: imagePath);
 ```
 
-Every call returns a `ShareResult` with one of these statuses:
+### Check the result
+
+```dart
+final result = await shareToFeedFacebookLink(url: 'https://flutter.dev');
+
+switch (result.status) {
+  case ShareStatus.completed:
+    print('Shared!');
+  case ShareStatus.cancelled:
+    print('Cancelled');
+  case ShareStatus.opened:
+    print('The app was opened');
+  case ShareStatus.notInstalled:
+    print('The app is not installed');
+  case ShareStatus.failed:
+    print('Failed: ${result.message}');
+}
+```
 
 | Status | Meaning | Callback |
 |---|---|---|
@@ -37,12 +78,14 @@ Every call returns a `ShareResult` with one of these statuses:
 | `notInstalled` | The app is not installed; its store page is opened | none |
 | `failed` | The share did not work; see `message` | `onError`, where available |
 
-### What the apps do not allow
+### Good to know
 
 - Facebook ignores prefilled captions, does not share plain text without a link, and does not return a post ID. The value passed to `onSuccess` is always empty.
 - Instagram accepts files only. Download an image before sharing it.
 
-## Android setup
+## Setup
+
+### Android
 
 Instagram and X need no setup. For Facebook, [create an app](https://developers.facebook.com/docs/android/getting-started) and add its ID and client token to `android/app/src/main/res/values/strings.xml`:
 
@@ -62,7 +105,7 @@ Then add this inside `<application>` in `AndroidManifest.xml`:
     android:exported="true"/>
 ```
 
-## iOS setup
+### iOS
 
 Add this to `ios/Runner/Info.plist`, leaving out what you do not use:
 
@@ -108,3 +151,7 @@ The Facebook app ID must be in `Info.plist`, even if you also set it in code.
 - On iOS, set the deployment target to 15.0 in Xcode, and in the `Podfile` if you use CocoaPods. Then run `pod update FBSDKCoreKit FBSDKShareKit` in `ios/`.
 - On iOS, add `FacebookClientToken` to `Info.plist` if it is missing.
 - On iOS, the Facebook SDK now starts with the first Facebook share. If you use App Events or Facebook Login, start it yourself when the app launches.
+
+## Help and contributing
+
+Found a bug or have an idea? [Open an issue](https://github.com/romatroskin/social_share_plugin/issues). Pull requests are welcome.
