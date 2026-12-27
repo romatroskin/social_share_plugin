@@ -7,6 +7,18 @@ final class FacebookSharer: NSObject, SharingDelegate {
   private var isInitialized = false
   private var dialog: ShareDialog?
   private var completion: ((ShareResultMessage) -> Void)?
+  private var leftApp = false
+
+  override init() {
+    super.init()
+    let center = NotificationCenter.default
+    center.addObserver(
+      self, selector: #selector(didEnterBackground),
+      name: UIApplication.didEnterBackgroundNotification, object: nil)
+    center.addObserver(
+      self, selector: #selector(didBecomeActive),
+      name: UIApplication.didBecomeActiveNotification, object: nil)
+  }
 
   func share(
     photoAt path: String, from viewController: UIViewController?,
@@ -41,10 +53,36 @@ final class FacebookSharer: NSObject, SharingDelegate {
 
   /// Hands a URL that Facebook opened back to the SDK.
   func open(_ url: URL, sourceApplication: String?, annotation: Any?) -> Bool {
-    guard isInitialized else { return false }
-    return ApplicationDelegate.shared.application(
+    // Any other URL would make the SDK drop the share without reporting back.
+    guard isInitialized,
+      let scheme = FacebookConfiguration.urlScheme(in: Bundle.main.infoDictionary ?? [:]),
+      url.scheme?.caseInsensitiveCompare(scheme) == .orderedSame
+    else { return false }
+
+    let handled = ApplicationDelegate.shared.application(
       UIApplication.shared, open: url, sourceApplication: sourceApplication,
       annotation: annotation)
+    // The SDK reports results before it returns, but stays silent on errors
+    // sent by the Facebook app.
+    finish(.failed("Facebook returned an error."))
+    return handled
+  }
+
+  @objc private func didEnterBackground() {
+    leftApp = completion != nil
+  }
+
+  /// Ends a share the SDK lost track of after the user came back.
+  @objc private func didBecomeActive() {
+    guard leftApp, let pending = dialog else { return }
+    leftApp = false
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+      // A dialog that is still on screen can still report its own result.
+      guard let self, self.dialog === pending,
+        pending.fromViewController?.presentedViewController == nil
+      else { return }
+      self.finish(.cancelled)
+    }
   }
 
   private func show(

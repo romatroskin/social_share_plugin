@@ -80,7 +80,12 @@ class SocialSharePluginAndroid :
             clipData = ClipData.newRawUri(null, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
           }
-        callback.finish(open(activity, Intent.createChooser(share, null)))
+        // The chooser opens even when Instagram does not accept the file type.
+        if (share.resolveActivity(activity.packageManager) == null) {
+          callback.finish(failed("Instagram does not accept files of type $type."))
+        } else {
+          callback.finish(open(activity, Intent.createChooser(share, null)))
+        }
       }
     }
 
@@ -98,8 +103,11 @@ class SocialSharePluginAndroid :
 
   override fun shareTwitter(url: String, text: String?, callback: ShareCallback) =
     withApp(TWITTER_PACKAGE, callback) { activity ->
-      val intent = Intent(Intent.ACTION_VIEW, Uri.parse(tweetUrl(text, url)))
-      callback.finish(open(activity, intent))
+      val uri = Uri.parse(tweetUrl(text, url))
+      val inApp = open(activity, Intent(Intent.ACTION_VIEW, uri).setPackage(TWITTER_PACKAGE))
+      callback.finish(
+        if (inApp.status == ShareStatusMessage.OPENED) inApp
+        else open(activity, Intent(Intent.ACTION_VIEW, uri)))
     }
 
   /** Runs [share] if [packageName] is installed, and opens its store page if not. */

@@ -98,9 +98,13 @@ Add this to `ios/Runner/Info.plist`, leaving out what you do not use:
 </array>
 ```
 
+The Facebook app ID must be in `Info.plist`, even if you also set it in code.
+
 ## Upgrading to 0.5.0
 
 - Calls return a `ShareResult`. Replace comparisons with `true` or `false` by checking `result.status`.
 - Instagram and X no longer call `onSuccess` or `onCancel`. Use the returned status.
 - On Android, you can remove the `.social.share.fileprovider` provider, `provider_paths.xml`, the `<queries>` entries and the `GET_PACKAGE_SIZE` permission that earlier versions asked for, unless your app uses them itself.
-- With CocoaPods, run `pod update FBSDKCoreKit FBSDKShareKit` in `ios/`.
+- On iOS, set the deployment target to 15.0 in Xcode, and in the `Podfile` if you use CocoaPods. Then run `pod update FBSDKCoreKit FBSDKShareKit` in `ios/`.
+- On iOS, add `FacebookClientToken` to `Info.plist` if it is missing.
+- On iOS, the Facebook SDK now starts with the first Facebook share. If you use App Events or Facebook Login, start it yourself when the app launches.

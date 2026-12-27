@@ -35,6 +35,17 @@ struct FacebookConfigurationTests {
     #expect(FacebookConfiguration.problem(in: info(scheme: "other"))?.contains("fb123") == true)
   }
 
+  @Test func comparesTheSchemeLikeTheSDK() {
+    #expect(FacebookConfiguration.problem(in: info(scheme: "FB123")) != nil)
+  }
+
+  @Test(arguments: ["fbapi", "fb-messenger-share-api"])
+  func reportsReservedSchemes(reserved: String) {
+    var wrong = info(scheme: "fb123")
+    wrong["CFBundleURLTypes"] = [["CFBundleURLSchemes": ["fb123", reserved]]]
+    #expect(FacebookConfiguration.problem(in: wrong)?.contains(reserved) == true)
+  }
+
   @Test func includesTheSchemeSuffix() {
     var suffixed = info(scheme: "fb123")
     suffixed["FacebookUrlSchemeSuffix"] = "dev"

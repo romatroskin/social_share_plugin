@@ -5,6 +5,7 @@
 * **Breaking change:** share functions return a `ShareResult` instead of a dynamic value. See the README for how to upgrade.
 * **Breaking change:** Instagram and X no longer call `onSuccess` or `onCancel`, because they do not report the outcome.
 * **Breaking change:** requires Flutter 3.44, iOS 15 and Android API 24.
+* **Breaking change:** on iOS, the Facebook SDK starts with the first Facebook share instead of at launch. If you use App Events or Facebook Login, start the SDK yourself.
 * Added Swift Package Manager support. CocoaPods still works.
 * Fixed calls on iOS that never finished.
 * Fixed `onSuccess` and `onError` not being called.
