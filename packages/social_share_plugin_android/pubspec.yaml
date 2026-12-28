@@ -27,4 +27,4 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   pigeon: ^30.0.2
-  very_good_analysis: ^10.2.0
+  very_good_analysis: ^11.1.0
